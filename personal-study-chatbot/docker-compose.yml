@@ -1,0 +1,69 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: study_chatbot
+      POSTGRES_USER: study
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U study -d study_chatbot"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  chroma:
+    image: chromadb/chroma:1.5.9
+    volumes:
+      - chroma_data:/data
+    environment:
+      IS_PERSISTENT: "TRUE"
+      PERSIST_DIRECTORY: /data
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      chroma:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://study@postgres:5432/study_chatbot
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      CHROMA_HOST: chroma
+      CHROMA_PORT: "8000"
+      OLLAMA_CHAT_URL: http://host.docker.internal:11434/api/chat
+      OLLAMA_EMBED_URL: http://host.docker.internal:11434/api/embed
+    expose:
+      - "8501"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./company_documents:/app/company_documents:ro
+      - generated_documents:/app/generated_documents
+      - uploaded_documents:/app/uploaded_documents
+      - ./.streamlit:/app/.streamlit:ro
+  worker:
+    build: .
+    command: ["python", "ingest_worker.py"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      chroma:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://study@postgres:5432/study_chatbot
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      CHROMA_HOST: chroma
+      CHROMA_PORT: "8000"
+      OLLAMA_EMBED_URL: http://host.docker.internal:11434/api/embed
+    volumes:
+      - ./company_documents:/app/company_documents:ro
+      - generated_documents:/app/generated_documents
+      - uploaded_documents:/app/uploaded_documents
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+volumes:
+  postgres_data:
+  chroma_data:
+  generated_documents:
+  uploaded_documents:

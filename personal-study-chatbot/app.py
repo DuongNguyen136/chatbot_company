@@ -4,12 +4,7 @@ from config import (
     CHAT_MODEL,
     DEFAULT_TOP_K,
 )
-from ollama_client import stream_ollama
-from rag import (
-    build_context,
-    build_rag_prompt,
-    retrieve_documents,
-)
+from orchestrator import answer_question
 from vector_store import get_collection
 
 
@@ -176,52 +171,26 @@ if user_prompt:
         st.markdown(user_prompt)
 
     try:
-        retrieved_items = (
-            retrieve_documents(
-                question=user_prompt,
-                top_k=top_k,
-            )
-        )
-
-        context = build_context(
-            retrieved_items
-        )
-
-        rag_prompt = build_rag_prompt(
-            question=user_prompt,
-            context=context,
-        )
-
-        chat_history = build_chat_history(
-            max_messages=6
-        )
-
-        model_messages = [
-            {
-                "role": "system",
-                "content": SYSTEM_PROMPT,
-            },
-            *chat_history[:-1],
-            {
-                "role": "user",
-                "content": rag_prompt,
-            },
-        ]
-
-        with st.chat_message(
-            "assistant"
-        ):
-            assistant_response = (
-                st.write_stream(
-                    stream_ollama(
-                        messages=model_messages,
-                        model=(
-                            selected_model.strip()
+        with st.chat_message("assistant"):
+            with st.spinner(
+                "Đang tìm tài liệu và đối chiếu căn cứ…"
+            ):
+                assistant_response, retrieved_items = (
+                    answer_question(
+                        question=user_prompt,
+                        history=(
+                            build_chat_history(
+                                max_messages=6
+                            )[:-1]
                         ),
+                        model=selected_model.strip(),
+                        top_k=top_k,
                         temperature=temperature,
+                        policy=SYSTEM_PROMPT,
                     )
                 )
-            )
+
+            st.markdown(assistant_response)
 
             if retrieved_items:
                 with st.expander(

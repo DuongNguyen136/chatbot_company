@@ -1,0 +1,29 @@
+# Môi trường Python
+.venv/
+venv/
+env/
+
+# Tệp tạm Python
+__pycache__/
+*.py[cod]
+
+# macOS
+.DS_Store
+
+# Biến môi trường và thông tin bí mật
+.env
+.env.*
+*.key
+
+# Cơ sở dữ liệu véc-tơ sinh ra khi chạy chương trình
+chroma_db/
+
+# Bộ nhớ đệm
+.cache/
+
+# Tệp nhật ký
+*.log
+# User-uploaded and generated documents
+personal-study-chatbot/company_documents/
+personal-study-chatbot/generated_documents/
+personal-study-chatbot/uploaded_documents/

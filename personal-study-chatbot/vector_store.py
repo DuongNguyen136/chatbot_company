@@ -3,7 +3,10 @@ from typing import Any
 import chromadb
 
 from config import (
+    CHROMA_HOST,
     CHROMA_PATH,
+    CHROMA_PORT,
+    CHROMA_SSL,
     COLLECTION_NAME,
 )
 
@@ -13,9 +16,13 @@ def get_chroma_client():
     Khởi tạo ChromaDB lưu trên ổ đĩa.
     """
 
-    return chromadb.PersistentClient(
-        path=str(CHROMA_PATH),
-    )
+    if CHROMA_HOST:
+        return chromadb.HttpClient(
+            host=CHROMA_HOST,
+            port=CHROMA_PORT,
+            ssl=CHROMA_SSL,
+        )
+    return chromadb.PersistentClient(path=str(CHROMA_PATH))
 
 
 def get_collection():

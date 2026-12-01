@@ -1,0 +1,27 @@
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN must be set}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile.example:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+  app:
+    restart: unless-stopped
+  worker:
+    restart: unless-stopped
+  postgres:
+    restart: unless-stopped
+  chroma:
+    restart: unless-stopped
+volumes:
+  caddy_data:
+  caddy_config:

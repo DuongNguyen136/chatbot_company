@@ -155,7 +155,8 @@ QUY TẮC BẮT BUỘC:
    trong kho tài liệu."
 4. Khi trình bày quy trình, hãy sắp xếp
    thành các bước rõ ràng.
-5. Cuối câu trả lời, ghi tên nguồn đã sử dụng.
+5. Chỉ dẫn tên file và trang khi đoạn trích trực tiếp hỗ trợ câu trả lời.
+   Nếu thiếu căn cứ, chỉ nêu thông tin còn thiếu và bỏ mục nguồn.
 6. Không nói rằng bạn đã đọc toàn bộ tài liệu,
    vì bạn chỉ được cung cấp các đoạn trích.
 
