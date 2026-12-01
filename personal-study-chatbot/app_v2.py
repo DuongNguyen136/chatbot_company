@@ -21,7 +21,6 @@ from catalog import (
     list_sops,
     list_sources,
     replace_document_groups,
-    save_feedback,
     search_faq,
 )
 from config import (
@@ -45,6 +44,29 @@ POLICY = """Bạn là trợ lý tài liệu nội bộ. Chỉ trả lời từ n
 không tự tạo quy định hoặc số liệu và phải nói rõ khi thiếu căn cứ."""
 
 
+def assistant_message_is_accessible(message, identity) -> bool:
+    """Recheck source access before an assistant message is displayed or reused."""
+
+    document_ids = set(message.get("document_ids", []))
+    document_ids.update(
+        citation["document_id"]
+        for citation in message.get("citations", [])
+        if citation.get("document_id")
+    )
+    return document_ids.issubset(allowed_document_ids(identity))
+
+
+def render_citations(citations) -> None:
+    """Render the citations stored with one assistant message."""
+
+    if not citations:
+        return
+    with st.expander("Nguồn"):
+        for item in citations:
+            st.write(f"{item['source']} — trang {item.get('page') or '-'}")
+            st.text(item["content"][:700])
+
+
 @st.cache_resource
 def ensure_schema() -> bool:
     """Run idempotent migrations once per Streamlit app process."""
@@ -57,6 +79,18 @@ def ensure_schema() -> bool:
 st.set_page_config(page_title="Study Chatbot 2.0", page_icon="📚")
 ensure_schema()
 identity = require_identity()
+message_owner_id = st.session_state.get("v2_message_owner_id")
+has_unowned_messages = (
+    message_owner_id is None
+    and bool(st.session_state.get("v2_messages"))
+)
+if has_unowned_messages or (
+    message_owner_id is not None
+    and message_owner_id != identity.user_id
+):
+    st.session_state.v2_messages = []
+    st.session_state.pop("v2_last_result", None)
+st.session_state.v2_message_owner_id = identity.user_id
 if "v2_messages" not in st.session_state:
     st.session_state.v2_messages = []
 st.sidebar.write(f"Đăng nhập: {identity.name}")
@@ -99,17 +133,22 @@ chat_tab, faq_tab, sop_tab, source_tab = tabs[:4]
 admin_tab = tabs[4] if len(tabs) == 5 else None
 with chat_tab:
     st.title("📚 Study Chatbot 2.0")
-    current_allowed = allowed_document_ids(identity)
     visible_messages = []
     for message in st.session_state.v2_messages:
         with st.chat_message(message["role"]):
-            document_ids = set(message.get("document_ids", []))
-            if document_ids and not document_ids.issubset(current_allowed):
+            if (
+                message["role"] == "assistant"
+                and not assistant_message_is_accessible(message, identity)
+            ):
                 st.warning("Nội dung cũ đã được ẩn vì quyền nguồn đã thay đổi.")
             else:
                 st.markdown(message["content"])
+                if message["role"] == "assistant":
+                    if message.get("route"):
+                        st.caption(f"Luồng: {message['route']}")
+                    render_citations(message.get("citations", []))
                 visible_messages.append(message)
-    question = st.chat_input("Hỏi về tài liệu nội bộ")
+    question = st.bottom.chat_input("Hỏi về tài liệu nội bộ")
     if question:
         history = [
             {"role": item["role"], "content": item["content"]}
@@ -125,41 +164,22 @@ with chat_tab:
                 answer, citations, route = answer_v2(
                     question, identity, CHAT_MODEL, DEFAULT_TOP_K, POLICY, history
                 )
-            st.markdown(answer)
-            st.caption(f"Luồng: {route}")
-            if citations:
-                with st.expander("Nguồn"):
-                    for item in citations:
-                        st.write(f"{item['source']} — trang {item.get('page') or '-'}")
-                        st.text(item["content"][:700])
         st.session_state.v2_messages.append(
             {
                 "role": "assistant",
                 "content": answer,
-                "document_ids": list({item["document_id"] for item in citations}),
+                "citations": citations,
+                "document_ids": list(
+                    {
+                        item["document_id"]
+                        for item in citations
+                        if item.get("document_id")
+                    }
+                ),
+                "route": route,
             }
         )
-        st.session_state.v2_last_result = {
-            "question": question,
-            "answer": answer,
-            "citations": citations,
-        }
-    last = st.session_state.get("v2_last_result")
-    if last and any(
-        item["document_id"] not in allowed_document_ids(identity)
-        for item in last["citations"]
-    ):
-        st.session_state.pop("v2_last_result", None)
-        last = None
-    if last:
-        left, right = st.columns(2)
-        feedback_key = len(st.session_state.v2_messages)
-        if left.button("👍", key=f"up-{feedback_key}"):
-            save_feedback(identity, rating=1, **last)
-            st.success("Đã ghi nhận phản hồi.")
-        if right.button("👎", key=f"down-{feedback_key}"):
-            save_feedback(identity, rating=-1, **last)
-            st.success("Đã ghi nhận phản hồi.")
+        st.rerun()
 with faq_tab:
     faq_query = st.text_input("Tìm FAQ")
     if faq_query:
