@@ -74,27 +74,20 @@ def main() -> None:
         )
         return
 
-    collection = reset_collection()
-
-    total_chunks = 0
-
+    prepared = {}
     for file_path in files:
-        print(
-            f"\nĐang xử lý: {file_path.name}"
-        )
-
         try:
-            document_sections = load_document(
-                file_path
-            )
-
+            sections = load_document(file_path)
         except Exception as error:
-            print(
-                f"Không thể đọc {file_path.name}: "
-                f"{error}"
-            )
-            continue
+            raise SystemExit(f"Không thể đọc {file_path.name}: {error}") from error
+        if not sections:
+            raise SystemExit(f"{file_path.name}: 0 phần có văn bản. Giữ chỉ mục cũ.")
+        prepared[file_path] = sections
 
+    collection = reset_collection()
+    total_chunks = 0
+    for file_path, document_sections in prepared.items():
+        before = total_chunks
         for section in document_sections:
             chunks = split_text(
                 text=section["text"],
@@ -115,7 +108,7 @@ def main() -> None:
                     f"Không thể tạo embedding: "
                     f"{error}"
                 )
-                continue
+                raise
 
             ids: list[str] = []
             metadatas: list[dict] = []
@@ -160,6 +153,9 @@ def main() -> None:
                 f"Đã lưu {len(chunks)} chunks "
                 f"từ trang {section['page']}."
             )
+
+        print(f"{file_path.name}: {len(document_sections)} phần có văn bản, "
+              f"{total_chunks - before} chunks đã lưu.")
 
     print(
         f"\nHoàn thành indexing. "

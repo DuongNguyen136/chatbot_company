@@ -1,7 +1,31 @@
+import subprocess
+import tempfile
 from pathlib import Path
 
 from docx import Document
 from pypdf import PdfReader
+
+
+def ocr_page(file_path: Path, page_number: int) -> str:
+    """Rasterize one scanned page and recognize Vietnamese locally."""
+    with tempfile.TemporaryDirectory() as folder:
+        prefix = Path(folder) / "page"
+        commands = [
+            ["pdftoppm", "-f", str(page_number), "-l", str(page_number),
+             "-r", "300", "-png", "-singlefile", str(file_path), str(prefix)],
+            ["tesseract", str(prefix.with_suffix(".png")), "stdout", "-l", "vie"],
+        ]
+        try:
+            for command in commands:
+                result = subprocess.run(command, check=True, capture_output=True,
+                                        text=True, timeout=120)
+        except (OSError, subprocess.SubprocessError) as error:
+            detail = getattr(error, "stderr", None) or str(error)
+            raise RuntimeError(
+                f"OCR trang {page_number} thất bại. Kiểm tra Poppler, Tesseract "
+                f"và gói tiếng Việt (vie.traineddata). {detail}"
+            ) from error
+        return result.stdout.strip()
 
 
 def read_pdf(file_path: Path) -> list[dict]:
@@ -26,7 +50,7 @@ def read_pdf(file_path: Path) -> list[dict]:
         start=1,
     ):
         text = page.extract_text() or ""
-        text = text.strip()
+        text = text.strip() or ocr_page(file_path, page_number)
 
         if not text:
             continue
