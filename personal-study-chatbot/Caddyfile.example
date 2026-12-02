@@ -1,0 +1,22 @@
+{$DOMAIN} {
+    encode zstd gzip
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    # Caddy reverse_proxy forwards WebSocket upgrades used by Streamlit.
+    # /oauth2callback is intentionally proxied to the same app for st.login().
+    reverse_proxy app:8501 {
+        header_up X-Forwarded-Proto https
+        header_up X-Forwarded-Host {host}
+    }
+
+    log {
+        output stdout
+        format json
+    }
+}
